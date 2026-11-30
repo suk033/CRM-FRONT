@@ -96,7 +96,7 @@ it("recupera la ficha tras POST aceptado solo con GET y bloquea reintentos pendi
   await screen.findByText(
     "La empresa se creó, pero no pudimos consultar su ficha",
   );
-  expect(screen.getByText(company.id)).toBeInTheDocument();
+  expect(screen.queryByText(company.id)).not.toBeInTheDocument();
   expect(screen.getByText(/La empresa se conserva/i)).toBeInTheDocument();
   expect(screen.queryByLabelText(/^Nombre \*/)).not.toBeInTheDocument();
   expect(
@@ -205,10 +205,14 @@ it.each([false, true])(
       "Razón del servidor",
       "Marca del servidor",
       "FISCAL-GET",
-      company.id,
-      new Date(company.created_at).toLocaleString("es-MX"),
+      new Intl.DateTimeFormat("es-PE", {
+        dateStyle: "long",
+        timeStyle: "short",
+      }).format(new Date(company.created_at)),
     ])
       expect(screen.getByText(value)).toBeInTheDocument();
+    expect(screen.queryByText(company.id)).not.toBeInTheDocument();
+    expect(screen.getByText("Registrada el")).toBeInTheDocument();
     expect(
       screen.getByRole("heading", { name: "2. Contacto" }),
     ).toBeInTheDocument();
@@ -267,7 +271,7 @@ it.each([false, true])(
     }
     await screen.findByText("Ana Servidor");
     expect(screen.getByRole("status")).toHaveTextContent(
-      "Detalle actualizado.",
+      "Lista de contactos actualizada.",
     );
     expect(gets).toBe(refreshFails ? 3 : 2);
     expect(contactPosts).toBe(1);

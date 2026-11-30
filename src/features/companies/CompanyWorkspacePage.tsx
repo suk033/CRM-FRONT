@@ -8,8 +8,10 @@ import {
 import {
   ActivityForm,
   ActivityList,
+  activityKindLabels,
   formatDue,
   useActivities,
+  type Activity,
 } from "../activities/activities";
 import { CompanyContacts } from "../contacts/CompanyContacts";
 import {
@@ -17,7 +19,9 @@ import {
   RequirementTable,
   openRequirementStatuses,
   useCompanyRequirements,
+  type Requirement,
 } from "../requirements/CompanyRequirements";
+import { SegmentedBar } from "../../components/charts";
 import {
   Avatar,
   PageHeader,
@@ -35,6 +39,7 @@ import {
   type CompanyDetail,
   type SafeError,
 } from "./companyApi";
+import { relativeDay } from "./dates";
 import "./companies.css";
 
 const tabIds = [
@@ -47,6 +52,36 @@ type TabId = (typeof tabIds)[number];
 
 function isTab(value: string | null): value is TabId {
   return tabIds.includes(value as TabId);
+}
+
+/** Plain stages; "open" and "searching" fold together so the bar keeps four parts. */
+const requirementStages: {
+  label: string;
+  statuses: Requirement["status"][];
+  slot: 1 | 2 | 3 | 4;
+}[] = [
+  { label: "Nuevo o buscando local", statuses: ["open", "searching"], slot: 1 },
+  { label: "Propuesta enviada", statuses: ["proposal"], slot: 4 },
+  { label: "Ganado", statuses: ["won"], slot: 3 },
+  { label: "Perdido", statuses: ["lost"], slot: 2 },
+];
+
+function NextStep({ next }: { next: Activity | undefined }) {
+  if (!next) {
+    return (
+      <p className="company-next">
+        Qué sigue: no hay actividades programadas. Agenda la próxima para
+        mantener el seguimiento.
+      </p>
+    );
+  }
+  const when = relativeDay(next.due_at);
+  const timing = next.overdue ? `está vencida desde ${when}` : `es ${when}`;
+  return (
+    <p className="company-next">
+      {`Qué sigue: ${next.title} (${activityKindLabels[next.kind]}), ${timing} · ${formatDue(next.due_at)}.`}
+    </p>
+  );
 }
 
 function LoadingCompany() {
@@ -84,13 +119,12 @@ export function CompanyWorkspacePage() {
         <h1>
           {createdHere
             ? "La empresa se creó, pero no pudimos consultar su ficha"
-            : "No pudimos abrir el detalle"}
+            : "No pudimos abrir la empresa"}
         </h1>
         {createdHere && (
           <p>
-            La empresa se conserva. No vuelvas a crearla. ID:{" "}
-            <strong>{companyId}</strong>. El contacto aún no se ha registrado en
-            este paso.
+            La empresa se conserva: no vuelvas a crearla. El contacto todavía no
+            se registró; podrás agregarlo cuando se cargue la empresa.
           </p>
         )}
         <p className="form-error" role="alert">
@@ -246,6 +280,7 @@ function CompanyWorkspace({
 
       {tab === "resumen" && (
         <div role="tabpanel" aria-label="Resumen" className="ws-grid">
+          <NextStep next={pending[0]} />
           <div className="ws-stats">
             <StatTile
               label="Requerimientos abiertos"
@@ -267,11 +302,44 @@ function CompanyWorkspace({
               label="Última actividad"
               value={
                 summary?.last_activity_at
-                  ? formatDue(summary.last_activity_at)
+                  ? relativeDay(summary.last_activity_at)
                   : "Sin registro"
+              }
+              hint={
+                summary?.last_activity_at
+                  ? formatDue(summary.last_activity_at)
+                  : undefined
               }
             />
           </div>
+          <Panel title="Cómo va esta empresa">
+            <div className="chart-grid">
+              <SegmentedBar
+                title="Requerimientos por etapa"
+                description="En qué punto está cada pedido de local."
+                parts={requirementStages.map((stage) => ({
+                  label: stage.label,
+                  slot: stage.slot,
+                  value: allRequirements.filter((item) =>
+                    stage.statuses.includes(item.status),
+                  ).length,
+                }))}
+              />
+              <SegmentedBar
+                title="Avance de actividades"
+                description="Reuniones, llamadas y visitas hechas y por hacer."
+                parts={[
+                  { label: "Completadas", value: completed.length, slot: 3 },
+                  {
+                    label: "Pendientes a tiempo",
+                    value: pending.length - overdue,
+                    slot: 1,
+                  },
+                  { label: "Pendientes vencidas", value: overdue, slot: 2 },
+                ]}
+              />
+            </div>
+          </Panel>
           <div className="ws-grid-2">
             <Panel
               title="Próximas actividades"

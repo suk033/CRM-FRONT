@@ -88,7 +88,7 @@ export function CompanyContacts({
       if (response.status === 422)
         throw "Revisa los datos del contacto antes de continuar.";
       if (response.status === 404)
-        throw "No encontramos esa empresa. Revisa el ID antes de continuar.";
+        throw "No encontramos esa empresa. Vuelve a la lista de empresas e inténtalo de nuevo.";
       if (!response.ok)
         throw "No fue posible guardar el contacto. Inténtalo de nuevo.";
     },
@@ -152,8 +152,8 @@ export function CompanyContacts({
           {refreshing
             ? "Actualizando contactos…"
             : stale
-              ? "Pendiente de actualizar el detalle."
-              : "Detalle actualizado."}
+              ? "Falta actualizar la lista de contactos."
+              : "Lista de contactos actualizada."}
         </p>
       )}
       {stale && (
@@ -161,7 +161,7 @@ export function CompanyContacts({
           <div className="form-error" role="alert" tabIndex={-1} ref={errorRef}>
             {accepted
               ? "Contacto guardado, pero no pudimos actualizar los contactos. No vuelvas a enviarlo; reintenta la actualización."
-              : "No pudimos actualizar el detalle. Mostramos la última consulta disponible."}
+              : "No pudimos cargar los datos más recientes. Estás viendo los contactos que se cargaron la última vez."}
           </div>
           <button
             className="secondary-action"
@@ -175,7 +175,7 @@ export function CompanyContacts({
         </>
       )}
       {stale || refreshing ? (
-        <p>La lista puede estar desactualizada hasta completar la consulta.</p>
+        <p>La lista puede estar desactualizada hasta que se vuelva a cargar.</p>
       ) : (
         contacts.length === 0 && (
           <p className="empty-state">

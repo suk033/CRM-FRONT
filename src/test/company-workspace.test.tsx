@@ -202,6 +202,37 @@ describe("espacio de empresa", () => {
     expect(within(summary).queryByRole("link", { name: "Local 2" })).toBeNull();
   });
 
+  it("explica en el resumen el avance con gráficos y qué sigue", async () => {
+    open();
+    const summary = await screen.findByRole("tabpanel", { name: "Resumen" });
+    await within(summary).findByText("Reunión de presentación");
+    const stages = within(summary).getByRole("figure", {
+      name: "Requerimientos por etapa",
+    });
+    const stageLegend = within(stages).getByRole("list", { name: "Leyenda" });
+    expect(stageLegend).toHaveTextContent(
+      /Nuevo o buscando local\s*1 \(50 %\)/,
+    );
+    expect(stageLegend).toHaveTextContent(/Ganado\s*1 \(50 %\)/);
+    expect(stageLegend).toHaveTextContent(/Perdido\s*0 \(0 %\)/);
+    const progress = within(summary).getByRole("figure", {
+      name: "Avance de actividades",
+    });
+    const progressLegend = within(progress).getByRole("list", {
+      name: "Leyenda",
+    });
+    expect(progressLegend).toHaveTextContent(/Completadas\s*1 \(33 %\)/);
+    expect(progressLegend).toHaveTextContent(
+      /Pendientes a tiempo\s*1 \(33 %\)/,
+    );
+    expect(progressLegend).toHaveTextContent(
+      /Pendientes vencidas\s*1 \(33 %\)/,
+    );
+    expect(within(summary).getByText(/^Qué sigue:/)).toHaveTextContent(
+      /Reunión de presentación.*vencida/,
+    );
+  });
+
   it("guarda la pestaña en ?tab= y lista requerimientos y contactos", async () => {
     open();
     fireEvent.click(await screen.findByRole("tab", { name: /Requerimientos/ }));
