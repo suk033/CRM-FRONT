@@ -3,6 +3,12 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../../api/client";
 import type { components } from "../../api/schema";
 import { EmptyState, Panel, Pill, StatTile } from "../../components/ui";
+import {
+  LineChart,
+  MeterList,
+  SegmentedBar,
+  TechnicalDetails,
+} from "../../components/charts";
 import { ConfirmDialog, useToast } from "../../components/Feedback";
 import { call, featureLabel } from "../inventory/labels";
 import { ModelReport } from "./ModelReport";
@@ -32,6 +38,9 @@ function percent(value: number | null | undefined) {
 function ofTen(value: number) {
   return Math.round(value * 10);
 }
+function ofHundred(value: number | null | undefined) {
+  return Math.round((value ?? 0) * 100);
+}
 function metricsOf(model: Model, key: "model" | "rule_baseline"): Metrics {
   const value = (model.metrics as Record<string, unknown>)[key];
   return (value ?? {}) as Metrics;
@@ -49,7 +58,11 @@ function improves(model: Model) {
   );
 }
 
-/** Admin view of the recommendation model: what it does, how well it works, how it behaves, and its versions. */
+/**
+ * Admin view of how candidate properties are recommended, in plain words and charts: what the
+ * system does, how well it works, how it behaves today and its versions. The technical ML report
+ * stays available, collapsed, for the course evaluation.
+ */
 export function ModelPanel() {
   const client = useQueryClient();
   const { notify } = useToast();
@@ -107,7 +120,7 @@ export function ModelPanel() {
         onSuccess: (result) =>
           done(
             result.version === null
-              ? "El ranking usa ahora solo las reglas."
+              ? "Los locales se ordenan ahora solo con las reglas fijas."
               : `La versión ${result.version} quedó activa.`,
           ),
         onError: failed,
@@ -121,7 +134,7 @@ export function ModelPanel() {
 
   return (
     <div className="ws-page model-panel">
-      <Panel title="¿Qué hace el modelo?">
+      <Panel title="¿Cómo elige el sistema qué locales recomendar?">
         <ol className="model-steps">
           <li>
             <strong>Aprende</strong>
@@ -140,13 +153,13 @@ export function ModelPanel() {
           </li>
         </ol>
         <p className="ws-muted">
-          La decisión final siempre es del asesor. Si no hay un modelo activo,
-          la lista se ordena con las reglas (precio, área, distrito, tipo,
-          características y disponibilidad).
+          La decisión final siempre es del asesor. Si el aprendizaje está
+          apagado, la lista se ordena con reglas fijas (precio, área, distrito,
+          tipo, características y disponibilidad).
         </p>
       </Panel>
 
-      {evidence.isLoading && <p role="status">Cargando el modelo…</p>}
+      {evidence.isLoading && <p role="status">Cargando las recomendaciones…</p>}
       {evidence.isError && (
         <p className="form-error" role="alert">
           {evidence.error.message}
@@ -154,28 +167,45 @@ export function ModelPanel() {
       )}
 
       {data && (
-        <div className="ws-stats" aria-label="Estado del modelo">
-          <StatTile
-            label="Ranking actual"
-            value={active ? `Modelo v${active.version}` : "Solo reglas"}
-            tone={active ? "success" : "neutral"}
-          />
-          <StatTile
-            label="Decisiones registradas"
-            value={data.decisions}
-            tone="info"
-          />
-          <StatTile
-            label="Aceptadas / rechazadas"
-            value={`${data.accepted} / ${data.rejected}`}
-          />
-          <StatTile
-            label="Listo para entrenar"
-            value={data.trainable ? "Sí" : "No"}
-            hint={`Mínimo ${data.min_samples} decisiones y ${data.min_per_class} de cada tipo`}
-            tone={data.trainable ? "success" : "warning"}
-          />
-        </div>
+        <>
+          <div className="ws-stats" aria-label="Estado de las recomendaciones">
+            <StatTile
+              label="Cómo se ordenan hoy"
+              value={active ? `Versión ${active.version}` : "Solo reglas fijas"}
+              hint={
+                active
+                  ? "Aprende de las decisiones del equipo"
+                  : "El aprendizaje está apagado"
+              }
+              tone={active ? "success" : "neutral"}
+            />
+            <StatTile
+              label="Decisiones registradas"
+              value={data.decisions}
+              tone="info"
+            />
+            <StatTile
+              label="Historial para aprender"
+              value={
+                data.trainable
+                  ? "Hay suficiente historial para aprender"
+                  : "Todavía falta historial"
+              }
+              hint={`Se necesitan al menos ${data.min_samples} decisiones, con ${data.min_per_class} aceptadas y ${data.min_per_class} rechazadas`}
+              tone={data.trainable ? "success" : "warning"}
+            />
+          </div>
+          <Panel title="Lo que el equipo decidió">
+            <SegmentedBar
+              title="Decisiones registradas"
+              description="Cada vez que un asesor acepta o rechaza un local sugerido, el sistema lo anota para aprender."
+              parts={[
+                { label: "Aceptadas", value: data.accepted, slot: 3 },
+                { label: "Rechazadas", value: data.rejected, slot: 2 },
+              ]}
+            />
+          </Panel>
+        </>
       )}
 
       {active && <Performance model={active} />}
@@ -183,7 +213,7 @@ export function ModelPanel() {
       {active && <Weights model={active} />}
 
       <Panel
-        title="Versiones del modelo"
+        title="Versiones del aprendizaje"
         actions={
           <span className="model-actions">
             <button
@@ -213,16 +243,29 @@ export function ModelPanel() {
         {models.data && versions.length === 0 && (
           <EmptyState>Todavía no hay versiones entrenadas.</EmptyState>
         )}
+        {versions.length > 1 && (
+          <LineChart
+            title="Aciertos por versión"
+            description="De cada 100 casos de prueba, en cuántos acertó cada versión."
+            points={[...versions]
+              .sort((a, b) => a.version - b.version)
+              .map((model) => ({
+                label: `Versión ${model.version}`,
+                value: ofHundred(metricsOf(model, "model").accuracy),
+              }))}
+            format={(value) => `${value} %`}
+          />
+        )}
         {versions.length > 0 && (
           <div className="ws-table-wrap">
-            <table className="ws-table">
+            <table className="ws-table" aria-label="Versiones entrenadas">
               <thead>
                 <tr>
                   <th scope="col">Versión</th>
                   <th scope="col">Entrenada</th>
                   <th scope="col">Decisiones usadas</th>
-                  <th scope="col">Exactitud balanceada</th>
-                  <th scope="col">Frente a reglas</th>
+                  <th scope="col">Aciertos</th>
+                  <th scope="col">Frente a reglas fijas</th>
                   <th scope="col">Estado</th>
                   <th scope="col">
                     <span className="ws-visually-hidden">Acción</span>
@@ -231,15 +274,15 @@ export function ModelPanel() {
               </thead>
               <tbody>
                 {versions.map((model) => {
-                  const balanced = metricsOf(model, "model").balanced_accuracy;
+                  const hits = metricsOf(model, "model").accuracy;
                   return (
                     <tr key={model.version}>
                       <td>
-                        <strong>v{model.version}</strong>
+                        <strong>Versión {model.version}</strong>
                       </td>
                       <td>{dateFormat.format(new Date(model.trained_at))}</td>
                       <td>{model.sample_count}</td>
-                      <td>{percent(balanced)}</td>
+                      <td>{percent(hits)}</td>
                       <td>
                         <Pill tone={improves(model) ? "success" : "warning"}>
                           {improves(model) ? "Mejora" : "No mejora"}
@@ -281,10 +324,9 @@ export function ModelPanel() {
       </Panel>
 
       {active && (
-        <details className="ws-panel model-details">
-          <summary>Detalle técnico de la versión activa</summary>
+        <TechnicalDetails>
           <ModelReport model={active} />
-        </details>
+        </TechnicalDetails>
       )}
 
       <ConfirmDialog
@@ -300,8 +342,8 @@ export function ModelPanel() {
           pending?.kind === "train"
             ? `Se entrenará con las ${data?.decisions ?? 0} decisiones registradas y quedará activa en lugar de la actual.`
             : pending?.kind === "rules"
-              ? "El modelo se desactiva y los candidatos se ordenan con las reglas. Puedes volver a activar cualquier versión."
-              : "Los rankings de candidatos usarán esta versión desde ahora."
+              ? "El aprendizaje se apaga y los locales se ordenan con las reglas fijas. Puedes volver a activar cualquier versión."
+              : "Los locales sugeridos se ordenarán con esta versión desde ahora."
         }
         confirmLabel={pending?.kind === "train" ? "Entrenar" : "Confirmar"}
         busy={train.isPending || activate.isPending}
@@ -316,68 +358,68 @@ function Performance({ model }: { model: Model }) {
   const m = metricsOf(model, "model");
   const r = metricsOf(model, "rule_baseline");
   const cv = crossValidation(model);
-  const rows = [
+  const questions = [
     {
-      label: "Aciertos en general",
-      model: `${Math.round((m.accuracy ?? 0) * 100)} de cada 100`,
-      rules: `${Math.round((r.accuracy ?? 0) * 100)} de cada 100`,
-      help: "Casos de prueba en los que predijo bien si el cliente aceptaría o no.",
+      title: "Aciertos en general",
+      help: "De cada 100 casos de prueba, en cuántos predijo bien si el cliente aceptaría o no.",
+      model: ofHundred(m.accuracy),
+      rules: ofHundred(r.accuracy),
     },
     {
-      label: "Detecta lo que el cliente acepta",
-      model: `${ofTen(m.recall ?? 0)} de cada 10`,
-      rules: `${ofTen(r.recall ?? 0)} de cada 10`,
-      help: "De los locales que el cliente terminó aceptando, cuántos marcó como recomendados.",
+      title: "Encuentra lo que el cliente acepta",
+      help: "De los locales que el cliente terminó aceptando, cuántos recomendó.",
+      model: ofHundred(m.recall),
+      rules: ofHundred(r.recall),
     },
     {
-      label: "Cuando recomienda, acierta",
-      model: `${ofTen(m.precision ?? 0)} de cada 10`,
-      rules: `${ofTen(r.precision ?? 0)} de cada 10`,
+      title: "Cuando recomienda, acierta",
       help: "De los locales que recomendó, cuántos fueron aceptados.",
+      model: ofHundred(m.precision),
+      rules: ofHundred(r.precision),
     },
   ];
   return (
     <Panel
-      title={`¿Qué tan bien funciona? · versión ${model.version}`}
+      title="¿Qué tan bien recomienda?"
       actions={
         <Pill tone={improves(model) ? "success" : "warning"}>
           {improves(model) ? "Mejora a las reglas" : "No mejora a las reglas"}
         </Pill>
       }
     >
-      <div className="ws-table-wrap">
-        <table className="ws-table" aria-label="Desempeño frente a las reglas">
-          <thead>
-            <tr>
-              <th scope="col">Pregunta</th>
-              <th scope="col">Modelo</th>
-              <th scope="col">Reglas</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((row) => (
-              <tr key={row.label}>
-                <th scope="row">
-                  {row.label}
-                  <span className="ws-muted">{row.help}</span>
-                </th>
-                <td>
-                  <strong>{row.model}</strong>
-                </td>
-                <td>{row.rules}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+      <p className="model-headline">
+        {`Acierta ${ofTen(m.accuracy ?? 0)} de cada 10 veces si el cliente aceptará un local. Con las reglas fijas eran ${ofTen(r.accuracy ?? 0)} de cada 10.`}
+      </p>
+      <div className="chart-grid">
+        {questions.map((question) => (
+          <MeterList
+            key={question.title}
+            title={question.title}
+            description={question.help}
+            max={100}
+            items={[
+              {
+                label: "Con aprendizaje",
+                value: question.model,
+                display: `${question.model} de cada 100`,
+              },
+              {
+                label: "Reglas fijas",
+                value: question.rules,
+                display: `${question.rules} de cada 100`,
+              },
+            ]}
+          />
+        ))}
       </div>
       {cv && (
         <p className="ws-muted">
-          Estabilidad: repetido en {cv.folds} pruebas con datos distintos,
-          mantiene una exactitud balanceada de{" "}
-          <strong>{percent(cv.mean)}</strong> (± {percent(cv.std)}). Entrenada
-          con {model.sample_count} decisiones.
+          {`Se comprobó ${cv.folds} veces con grupos de decisiones distintos y en promedio acierta ${ofTen(cv.mean)} de cada 10.`}
         </p>
       )}
+      <p className="ws-muted">
+        {`Versión ${model.version}, aprendida de ${model.sample_count} decisiones.`}
+      </p>
     </Panel>
   );
 }
@@ -392,93 +434,77 @@ function Behavior({
   if (loading) return <p role="status">Cargando el comportamiento…</p>;
   if (!data || !data.open_candidates || !data.history) return null;
   const open = data.open_candidates;
-  const share = (value: number) =>
-    open.total ? (value / open.total) * 100 : 0;
-  const buckets = [
-    { label: "Alta (70 % o más)", value: open.high, tone: "success" },
-    { label: "Media (40 % a 69 %)", value: open.medium, tone: "warning" },
-    { label: "Baja (menos de 40 %)", value: open.low, tone: "danger" },
-  ] as const;
+  const history = data.history;
+  const meter = (label: string, value: number | null | undefined) => ({
+    label,
+    value: ofHundred(value),
+    display: percent(value),
+  });
   return (
     <Panel title="¿Cómo se comporta hoy?">
-      <div className="ws-grid ws-grid-2">
-        <div>
-          <p className="model-subtitle">
-            Probabilidad que asigna a los {open.total} candidatos de
-            requerimientos abiertos
-          </p>
-          <ul
-            className="model-buckets"
-            aria-label="Candidatos por probabilidad"
-          >
-            {buckets.map((bucket) => (
-              <li key={bucket.label}>
-                <span>{bucket.label}</span>
-                <span className={`model-bar ws-tone-${bucket.tone}`}>
-                  <span style={{ width: `${share(bucket.value)}%` }} />
-                </span>
-                <strong>{bucket.value}</strong>
-              </li>
-            ))}
-          </ul>
-        </div>
-        <dl className="model-facts">
-          <div>
-            <dt>Probabilidad promedio que dio a lo que se aceptó</dt>
-            <dd>{percent(data.history.avg_probability_accepted)}</dd>
-          </div>
-          <div>
-            <dt>Probabilidad promedio que dio a lo que se rechazó</dt>
-            <dd>{percent(data.history.avg_probability_rejected)}</dd>
-          </div>
-          <div>
-            <dt>Coincide con las decisiones de los asesores</dt>
-            <dd>{percent(data.history.agreement_rate)}</dd>
-          </div>
-          <div>
-            <dt>Coincide con la recomendación de las reglas</dt>
-            <dd>{percent(data.rule_agreement_rate)}</dd>
-          </div>
-        </dl>
+      <div className="chart-grid">
+        <SegmentedBar
+          title="¿Qué tan probable es que acepten los locales sugeridos hoy?"
+          description={`Los ${open.total} locales sugeridos en requerimientos abiertos, según la probabilidad de que el cliente los acepte.`}
+          parts={[
+            { label: "Alta (70 % o más)", value: open.high, slot: 3 },
+            { label: "Media (40 % a 69 %)", value: open.medium, slot: 4 },
+            { label: "Baja (menos de 40 %)", value: open.low, slot: 2 },
+          ]}
+        />
+        <MeterList
+          title="¿Distingue un buen local de uno malo?"
+          description="Probabilidad promedio que dio a cada grupo. Cuanto más separadas, mejor distingue."
+          max={100}
+          items={[
+            meter(
+              "Locales que el cliente aceptó",
+              history.avg_probability_accepted,
+            ),
+            meter(
+              "Locales que el cliente rechazó",
+              history.avg_probability_rejected,
+            ),
+          ]}
+        />
+        <MeterList
+          title="¿Coincide con el equipo?"
+          description={`Medido sobre las ${history.decisions} decisiones registradas.`}
+          max={100}
+          slot={3}
+          items={[
+            meter("Con las decisiones de los asesores", history.agreement_rate),
+            meter("Con las reglas fijas", data.rule_agreement_rate),
+          ]}
+        />
       </div>
-      <p className="ws-muted">
-        Cuanto más separadas estén las probabilidades de lo aceptado y lo
-        rechazado, mejor distingue el modelo un buen candidato de uno malo. La
-        coincidencia con los asesores se mide sobre las {data.history.decisions}{" "}
-        decisiones registradas.
-      </p>
     </Panel>
   );
 }
 
 function Weights({ model }: { model: Model }) {
+  const total =
+    model.coefficients.reduce((sum, value) => sum + Math.abs(value), 0) || 1;
   const items = model.feature_names
     .map((name, index) => ({ name, value: model.coefficients[index] ?? 0 }))
-    .sort((a, b) => Math.abs(b.value) - Math.abs(a.value));
-  const max = Math.max(...items.map((item) => Math.abs(item.value)), 0.0001);
+    .sort((a, b) => Math.abs(b.value) - Math.abs(a.value))
+    .map((item) => {
+      const share = Math.round((Math.abs(item.value) / total) * 100);
+      return {
+        label: featureLabel(item.name),
+        value: share,
+        display: `${share} %`,
+        hint: item.value >= 0 ? "Suma a favor" : "Resta",
+      };
+    });
   return (
-    <Panel title="¿Qué criterios pesan más?">
-      <ul className="model-weights" aria-label="Peso de cada criterio">
-        {items.map((item) => (
-          <li key={item.name}>
-            <span>{featureLabel(item.name)}</span>
-            <span
-              className={`model-bar ${item.value >= 0 ? "ws-tone-info" : "ws-tone-danger"}`}
-            >
-              <span
-                style={{ width: `${(Math.abs(item.value) / max) * 100}%` }}
-              />
-            </span>
-            <span className="ws-muted">
-              {item.value >= 0 ? "suma" : "resta"}
-            </span>
-          </li>
-        ))}
-      </ul>
-      <p className="ws-muted">
-        Una barra más larga significa que ese criterio influye más en la
-        probabilidad de aceptación.
-      </p>
+    <Panel title="Criterios">
+      <MeterList
+        title="¿Qué mira el sistema al recomendar?"
+        description="Cuánto influye cada criterio en la recomendación. Los que suman a favor acercan un local al cliente; los que restan lo alejan."
+        items={items}
+        max={100}
+      />
     </Panel>
   );
 }

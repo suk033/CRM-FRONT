@@ -135,55 +135,111 @@ function renderLearning() {
 }
 
 describe("aprendizaje", () => {
-  it("la ruta antigua /aprendizaje abre la pestaña Modelo ML del perfil", async () => {
+  it("la ruta antigua /aprendizaje abre la pestaña Recomendaciones del perfil", async () => {
     renderLearning();
     expect(
-      await screen.findByRole("tab", { name: "Modelo ML" }),
+      await screen.findByRole("tab", { name: "Recomendaciones" }),
     ).toHaveAttribute("aria-selected", "true");
     expect(window.location.pathname).toBe("/perfil");
     expect(window.location.search).toBe("?seccion=modelo");
   });
 
-  it("explica el modelo y muestra su desempeño y comportamiento en lenguaje simple", async () => {
+  it("explica las recomendaciones en lenguaje simple y con gráficos", async () => {
     renderLearning();
     expect(
-      await screen.findByRole("heading", { name: "¿Qué hace el modelo?" }),
+      await screen.findByRole("heading", {
+        name: "¿Cómo elige el sistema qué locales recomendar?",
+      }),
     ).toBeInTheDocument();
-    const status = await screen.findByLabelText("Estado del modelo");
-    expect(status).toHaveTextContent("Modelo v3");
-    expect(status).toHaveTextContent("22 / 18");
+    const status = await screen.findByLabelText(
+      "Estado de las recomendaciones",
+    );
+    expect(status).toHaveTextContent("Versión 3");
+    expect(status).toHaveTextContent("Hay suficiente historial para aprender");
+    expect(status).toHaveTextContent(
+      "Se necesitan al menos 30 decisiones, con 10 aceptadas y 10 rechazadas",
+    );
+    expect(
+      within(
+        screen.getByRole("figure", { name: "Decisiones registradas" }),
+      ).getByRole("list", { name: "Leyenda" }),
+    ).toHaveTextContent("Aceptadas22 (55 %)Rechazadas18 (45 %)");
 
-    const performance = screen.getByRole("table", {
-      name: "Desempeño frente a las reglas",
-    });
     expect(
-      within(performance).getByRole("row", { name: /Aciertos en general/ }),
-    ).toHaveTextContent("84 de cada 100");
+      screen.getByText(
+        "Acierta 8 de cada 10 veces si el cliente aceptará un local. Con las reglas fijas eran 7 de cada 10.",
+      ),
+    ).toBeInTheDocument();
+    const hits = screen.getByRole("figure", { name: "Aciertos en general" });
     expect(
-      within(performance).getByRole("row", { name: /Aciertos en general/ }),
-    ).toHaveTextContent("72 de cada 100");
+      within(hits).getByRole("img", {
+        name: "Con aprendizaje: 84 de cada 100",
+      }),
+    ).toBeInTheDocument();
+    expect(
+      within(hits).getByRole("img", { name: "Reglas fijas: 72 de cada 100" }),
+    ).toBeInTheDocument();
     expect(screen.getAllByText("Mejora a las reglas").length).toBeGreaterThan(
       0,
     );
     expect(
-      screen.getByText(/mantiene una exactitud balanceada de/),
-    ).toHaveTextContent("81 %");
+      screen.getByText(
+        "Se comprobó 5 veces con grupos de decisiones distintos y en promedio acierta 8 de cada 10.",
+      ),
+    ).toBeInTheDocument();
 
-    const buckets = await screen.findByRole("list", {
-      name: "Candidatos por probabilidad",
+    const buckets = await screen.findByRole("figure", {
+      name: "¿Qué tan probable es que acepten los locales sugeridos hoy?",
     });
-    expect(buckets).toHaveTextContent("Alta (70 % o más)5");
     expect(
-      screen.getByText("Probabilidad promedio que dio a lo que se aceptó")
-        .nextSibling,
-    ).toHaveTextContent("81 %");
+      within(buckets).getByRole("list", { name: "Leyenda" }),
+    ).toHaveTextContent("Alta (70 % o más)5 (25 %)");
     expect(
-      screen.getByText("Coincide con las decisiones de los asesores")
-        .nextSibling,
-    ).toHaveTextContent("90 %");
+      within(
+        screen.getByRole("figure", {
+          name: "¿Distingue un buen local de uno malo?",
+        }),
+      ).getByRole("img", { name: "Locales que el cliente aceptó: 81 %" }),
+    ).toBeInTheDocument();
     expect(
-      screen.getByRole("list", { name: "Peso de cada criterio" }),
-    ).toHaveTextContent("Precio");
+      within(
+        screen.getByRole("figure", { name: "¿Coincide con el equipo?" }),
+      ).getByRole("img", { name: "Con las decisiones de los asesores: 90 %" }),
+    ).toBeInTheDocument();
+    const weights = screen.getByRole("figure", {
+      name: "¿Qué mira el sistema al recomendar?",
+    });
+    expect(
+      within(weights).getByRole("img", { name: "Precio: 67 %" }),
+    ).toBeInTheDocument();
+    expect(
+      within(weights).getByRole("img", { name: "Área: 33 %" }),
+    ).toBeInTheDocument();
+
+    expect(
+      screen.getByRole("figure", { name: "Aciertos por versión" }),
+    ).toHaveTextContent("De 84 % a 84 %");
+    const table = screen.getByRole("table", { name: "Versiones entrenadas" });
+    expect(
+      within(table).getByRole("columnheader", { name: "Aciertos" }),
+    ).toBeInTheDocument();
+    expect(
+      within(table).getByRole("row", { name: /Versión 2/ }),
+    ).toHaveTextContent("No mejora");
+  });
+
+  it("el detalle técnico del modelo sigue disponible pero plegado", async () => {
+    renderLearning();
+    const summary = await screen.findByText("Ver detalle técnico");
+    const technical = summary.closest("details");
+    expect(technical).not.toBeNull();
+    expect(technical).not.toHaveAttribute("open");
+    expect(technical).toHaveTextContent("Regresión logística · versión 3");
+    expect(technical).toHaveTextContent("Exactitud balanceada");
+    expect(technical).toHaveTextContent("ROC AUC");
+    expect(technical).toHaveTextContent("0.880");
+    expect(technical).toHaveTextContent("0.812 ± 0.043");
+    expect(technical).toHaveTextContent("VP 11");
   });
 
   it("activa otra versión o vuelve a reglas con confirmación", async () => {
@@ -214,7 +270,9 @@ describe("aprendizaje", () => {
       expect(activations).toEqual([{ version: 2 }, { version: null }]),
     );
     expect(
-      await screen.findByText("El ranking usa ahora solo las reglas."),
+      await screen.findByText(
+        "Los locales se ordenan ahora solo con las reglas fijas.",
+      ),
     ).toBeInTheDocument();
   });
 
@@ -259,7 +317,9 @@ describe("aprendizaje", () => {
       await screen.findByLabelText("Indicadores personales"),
     ).toBeInTheDocument();
     expect(
-      screen.queryByRole("heading", { name: "¿Qué hace el modelo?" }),
+      screen.queryByRole("heading", {
+        name: "¿Cómo elige el sistema qué locales recomendar?",
+      }),
     ).not.toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: "Entrenar nueva versión" }),
