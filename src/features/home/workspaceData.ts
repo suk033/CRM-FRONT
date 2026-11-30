@@ -96,3 +96,105 @@ export function completedWithin(
       new Date(activity.completed_at).getTime() >= since,
   ).length;
 }
+
+const MONTHS = [
+  "ene",
+  "feb",
+  "mar",
+  "abr",
+  "may",
+  "jun",
+  "jul",
+  "ago",
+  "set",
+  "oct",
+  "nov",
+  "dic",
+];
+
+/** Short es-PE date such as "9 mar", independent of the runtime's ICU data. */
+export function shortDate(date: Date) {
+  return `${date.getDate()} ${MONTHS[date.getMonth()]}`;
+}
+
+function startOfWeek(date: Date) {
+  const start = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+  // Weeks start on Monday (getDay: 0 = Sunday).
+  start.setDate(start.getDate() - ((start.getDay() + 6) % 7));
+  return start;
+}
+
+/** Done activities per week (Monday start) for the last `weeks` weeks, oldest first. */
+export function completedPerWeek(
+  items: Activity[],
+  weeks = 8,
+  now = new Date(),
+) {
+  const current = startOfWeek(now);
+  const buckets = Array.from({ length: weeks }, (_, index) => {
+    const start = new Date(current);
+    start.setDate(current.getDate() - (weeks - 1 - index) * 7);
+    return { start, label: `Sem. ${shortDate(start)}`, value: 0 };
+  });
+  for (const activity of items) {
+    if (activity.status !== "done" || !activity.completed_at) continue;
+    const week = startOfWeek(new Date(activity.completed_at)).getTime();
+    const bucket = buckets.find((b) => b.start.getTime() === week);
+    if (bucket) bucket.value += 1;
+  }
+  return buckets.map(({ label, value }) => ({ label, value }));
+}
+
+/** Counts per key, largest first. */
+export function countBy<T>(items: T[], key: (item: T) => string) {
+  const counts = new Map<string, number>();
+  for (const item of items) {
+    const k = key(item);
+    counts.set(k, (counts.get(k) ?? 0) + 1);
+  }
+  return [...counts.entries()]
+    .map(([label, value]) => ({ label, value }))
+    .sort((a, b) => b.value - a.value);
+}
+
+/** "hoy", "ayer", "hace 3 días" or a short date for anything older than a month. */
+export function relativeDay(value: string | null, now = new Date()) {
+  if (!value) return null;
+  const date = new Date(value);
+  const days = Math.round(
+    (new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime() -
+      new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime()) /
+      DAY,
+  );
+  if (days <= 0) return "hoy";
+  if (days === 1) return "ayer";
+  if (days < 30) return `hace ${days} días`;
+  return `el ${shortDate(date)} ${date.getFullYear()}`;
+}
+
+export function plural(count: number, singular: string, many: string) {
+  return `${count} ${count === 1 ? singular : many}`;
+}
+
+/** One plain sentence about today's workload. */
+export function daySummary(groups: ReturnType<typeof groupPending>) {
+  const parts: string[] = [];
+  if (groups.overdue.length > 0)
+    parts.push(
+      plural(
+        groups.overdue.length,
+        "actividad vencida",
+        "actividades vencidas",
+      ),
+    );
+  if (groups.today.length > 0) parts.push(`${groups.today.length} para hoy`);
+  const first =
+    parts.length > 0
+      ? `Tienes ${parts.join(" y ")}.`
+      : "No tienes nada vencido ni para hoy.";
+  const next =
+    groups.nextSevenDays > 0
+      ? `En los próximos 7 días tienes ${groups.nextSevenDays} más.`
+      : "No tienes nada agendado para los próximos 7 días.";
+  return `${first} ${next}`;
+}
