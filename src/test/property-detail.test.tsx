@@ -1,4 +1,10 @@
-import { cleanup, render, screen, within } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
@@ -100,28 +106,53 @@ describe("detalle de inmueble", () => {
         level: 1,
       }),
     ).toBeInTheDocument();
-    expect(screen.getByText("LOC-001")).toBeInTheDocument();
+    // The internal code is a fact of the sheet, not the page heading.
+    expect(screen.getByText("LOC-001").tagName).toBe("DD");
     expect(screen.getByText("Local comercial")).toBeInTheDocument();
     expect(screen.getByText("Disponible")).toBeInTheDocument();
     expect(screen.getByText("Stock estratégico")).toBeInTheDocument();
     expect(screen.getByText("Av. Larco 123")).toBeInTheDocument();
     expect(screen.getByText("120 m²")).toBeInTheDocument();
     expect(screen.getByText("salida humos")).toBeInTheDocument();
-    expect(screen.getByText("Ranking: Modelo v3")).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", {
+        name: "Empresas a las que les puede interesar",
+      }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/según cómo respondieron los clientes/i),
+    ).toBeInTheDocument();
+    const levels = screen.getByRole("figure", { name: "Nivel de interés" });
+    expect(within(levels).getByLabelText("Leyenda")).toHaveTextContent(
+      "Alta1 (50 %)",
+    );
+    expect(within(levels).getByLabelText("Leyenda")).toHaveTextContent(
+      "Media1 (50 %)",
+    );
 
     const table = screen.getByRole("table", { name: "Ranking de empresas" });
+    expect(
+      within(table).getByRole("columnheader", {
+        name: "Probabilidad de que acepte",
+      }),
+    ).toBeInTheDocument();
+    expect(
+      within(table).getByRole("columnheader", { name: "Lo que no cumple" }),
+    ).toBeInTheDocument();
     const rows = within(table).getAllByRole("row").slice(1);
     expect(rows).toHaveLength(2);
     // Model probability ranks: Empresa 2 (81 %) before Empresa 1 (42 %).
     expect(rows[0]).toHaveTextContent("Empresa 2");
     expect(rows[0]).toHaveTextContent("81 %");
-    expect(rows[0]).toHaveTextContent("Sin brechas");
+    expect(rows[0]).toHaveTextContent("Alta");
+    expect(rows[0]).toHaveTextContent("Cumple todo");
     expect(rows[0]).toHaveTextContent("Sin decisión");
     expect(within(rows[0]).getByRole("meter")).toHaveAttribute(
       "aria-valuenow",
       "81",
     );
     expect(rows[1]).toHaveTextContent("42 %");
+    expect(rows[1]).toHaveTextContent("Media");
     expect(within(rows[1]).getByText("Distrito")).toBeInTheDocument();
     expect(within(rows[1]).getByText("Precio")).toBeInTheDocument();
     expect(within(rows[1]).getByText("Rechazado")).toBeInTheDocument();
@@ -131,6 +162,10 @@ describe("detalle de inmueble", () => {
     expect(
       within(rows[1]).getByRole("link", { name: "Requerimiento 1" }),
     ).toHaveAttribute("href", "/requerimientos/r-1");
+
+    // The ranking source stays available for the course report.
+    fireEvent.click(screen.getByText("Ver detalle técnico"));
+    expect(screen.getByText("Ranking: Modelo v3")).toBeInTheDocument();
   });
 
   it("usa el puntaje de reglas cuando no hay modelo", async () => {
@@ -141,12 +176,17 @@ describe("detalle de inmueble", () => {
       matches: [match(1, 0.55, null), match(2, 0.875, null)],
     };
     open();
-    expect(await screen.findByText("Ranking: Reglas")).toBeInTheDocument();
-    const rows = within(
-      screen.getByRole("table", { name: "Ranking de empresas" }),
-    )
-      .getAllByRole("row")
-      .slice(1);
+    const table = await screen.findByRole("table", {
+      name: "Ranking de empresas",
+    });
+    expect(
+      within(table).getByRole("columnheader", { name: "Qué tanto encaja" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/cuánto cumple el inmueble lo que pide/i),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Ranking: Reglas")).toBeInTheDocument();
+    const rows = within(table).getAllByRole("row").slice(1);
     expect(rows[0]).toHaveTextContent("Empresa 2");
     expect(rows[0]).toHaveTextContent("88 %");
     expect(rows[1]).toHaveTextContent("55 %");

@@ -3,6 +3,7 @@ import type { FormEvent } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { api } from "../../api/client";
 import type { components } from "../../api/schema";
+import { LineChart, TechnicalDetails } from "../../components/charts";
 import { call, formatArea, formatMoney } from "../inventory/labels";
 
 type ProposalRequest = components["schemas"]["ProposalRequest"];
@@ -11,6 +12,9 @@ type ProposalRequest = components["schemas"]["ProposalRequest"];
 const restarts = 5;
 const seed = 7;
 const maxSize = 10;
+
+/** Objective (mean fit + district variety - budget excess) as whole points. */
+const points = (objective: number) => Math.round(objective * 100);
 
 export function ProposalSection({ requirementId }: { requirementId: string }) {
   const [formError, setFormError] = useState<string | null>(null);
@@ -45,17 +49,28 @@ export function ProposalSection({ requirementId }: { requirementId: string }) {
   }
 
   const result = optimize.data;
+  const budget = optimize.variables?.total_budget ?? null;
+  const totalRent = result
+    ? result.selected.reduce(
+        (sum, { property }) => sum + property.monthly_rent,
+        0,
+      )
+    : 0;
+  const currency = result?.selected[0]?.property.currency;
   return (
     <section
-      className="workspace-card feature-card module-card"
+      className="ws-panel"
       aria-labelledby="proposal-title"
       aria-busy={optimize.isPending}
     >
-      <h2 id="proposal-title">Armar propuesta (Hill Climbing)</h2>
-      <p>
-        Parte de una combinación inicial y cambia un inmueble a la vez mientras
-        mejore el objetivo, con reinicios aleatorios para evitar óptimos
-        locales.
+      <div className="ws-panel-header">
+        <h2 id="proposal-title">Armar la mejor propuesta</h2>
+      </div>
+      <p className="requirement-explainer">
+        Elige cuántos inmuebles quieres ofrecer y, si quieres, un presupuesto
+        total. El sistema prueba combinaciones y se queda con la que mejor
+        encaja con lo que pide el cliente, variando distritos y sin pasarse del
+        presupuesto.
       </p>
       <form className="filter-form" onSubmit={submit} noValidate>
         <div className="field-group">
@@ -96,25 +111,18 @@ export function ProposalSection({ requirementId }: { requirementId: string }) {
         </p>
       )}
       {result && (
-        <div className="result-panel" role="status">
-          <dl className="metric-tiles">
-            <div>
-              <dt>Objetivo inicial</dt>
-              <dd>{result.initial_objective.toFixed(3)}</dd>
-            </div>
-            <div>
-              <dt>Objetivo final</dt>
-              <dd>{result.objective.toFixed(3)}</dd>
-            </div>
-            <div>
-              <dt>Iteraciones</dt>
-              <dd>{result.iterations}</dd>
-            </div>
-            <div>
-              <dt>Reinicios</dt>
-              <dd>{result.restarts}</dd>
-            </div>
-          </dl>
+        <div className="result-panel requirement-result" role="status">
+          <p className="requirement-result-headline">
+            La propuesta mejoró de {points(result.initial_objective)} a{" "}
+            <strong>{points(result.objective)} puntos</strong> de calidad.
+          </p>
+          <p>
+            Renta total: <strong>{formatMoney(totalRent, currency)}</strong>
+            {budget !== null &&
+              (totalRent <= budget
+                ? " · Dentro del presupuesto"
+                : ` · Supera el presupuesto en ${formatMoney(totalRent - budget, currency)}`)}
+          </p>
           <h3>Inmuebles seleccionados</h3>
           <ul className="contact-list">
             {result.selected.map(({ id, property }) => (
@@ -127,6 +135,42 @@ export function ProposalSection({ requirementId }: { requirementId: string }) {
               </li>
             ))}
           </ul>
+          <LineChart
+            title="Cómo mejoró la propuesta"
+            description="Calidad de la propuesta en cada paso de la búsqueda (más es mejor)."
+            points={result.history.map((value, index) => ({
+              label: index === 0 ? "Inicio" : `Paso ${index}`,
+              value: points(value),
+            }))}
+            format={(value) => `${value} pts`}
+          />
+          <TechnicalDetails>
+            <p>
+              Algoritmo: <strong>Hill Climbing</strong> con reinicios
+              aleatorios. Parte de una combinación inicial y cambia un inmueble
+              a la vez mientras mejore el objetivo (encaje promedio + variedad
+              de distritos − exceso de presupuesto); los reinicios evitan
+              quedarse en óptimos locales.
+            </p>
+            <dl className="metric-tiles">
+              <div>
+                <dt>Objetivo inicial</dt>
+                <dd>{result.initial_objective.toFixed(3)}</dd>
+              </div>
+              <div>
+                <dt>Objetivo final</dt>
+                <dd>{result.objective.toFixed(3)}</dd>
+              </div>
+              <div>
+                <dt>Iteraciones</dt>
+                <dd>{result.iterations}</dd>
+              </div>
+              <div>
+                <dt>Reinicios</dt>
+                <dd>{result.restarts}</dd>
+              </div>
+            </dl>
+          </TechnicalDetails>
         </div>
       )}
     </section>

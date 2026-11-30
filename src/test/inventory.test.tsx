@@ -4,6 +4,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
@@ -79,13 +80,22 @@ describe("inmuebles", () => {
     expect(await screen.findByText("LOC-001")).toBeInTheDocument();
     expect(screen.getByText("Local esquina Miraflores")).toBeInTheDocument();
     expect(screen.getByText("Miraflores, Lima")).toBeInTheDocument();
-    expect(screen.getByText("120 m²")).toBeInTheDocument();
     expect(
-      screen.getByText("Disponible", { selector: ".badge" }),
+      within(screen.getByRole("table")).getByText("120 m²"),
     ).toBeInTheDocument();
     expect(
-      screen.getByText("Stock estratégico", { selector: ".badge" }),
+      screen.getByText("Disponible", { selector: ".ws-pill" }),
     ).toBeInTheDocument();
+    expect(
+      screen.getByText("Stock estratégico", { selector: ".ws-pill" }),
+    ).toBeInTheDocument();
+    // Plain explanation of the business term and page indicators.
+    expect(
+      screen.getByText(/inmuebles que SuPra prioriza ofrecer primero/i),
+    ).toBeInTheDocument();
+    const indicators = screen.getByLabelText("Resumen de la búsqueda");
+    expect(indicators).toHaveTextContent("Inmuebles encontrados1");
+    expect(indicators).toHaveTextContent("Renta mensual promedioS/ 8,500");
     expect(requests[0].get("page")).toBe("1");
     expect(requests[0].has("city")).toBe(false);
     expect(requests[0].get("status")).toBe("available");

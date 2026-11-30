@@ -170,12 +170,12 @@ const server = setupServer(
         algorithm: "hill_climbing",
         objective_source: "rules",
         selected: [first, second],
-        objective: 1.725,
-        initial_property_ids: ["p-2"],
-        initial_objective: 0.9,
+        objective: 0.95,
+        initial_property_ids: ["p-2", "p-1"],
+        initial_objective: 0.6,
         iterations: 4,
         restarts: 3,
-        history: [0.9, 1.725],
+        history: [0.6, 0.8, 0.95],
       });
     },
   ),
@@ -241,6 +241,12 @@ describe("requerimientos", () => {
     fireEvent.change(screen.getByLabelText("Ciudad"), {
       target: { value: "Lima" },
     });
+    expect(screen.getByLabelText(/^Distritos/)).toHaveAccessibleDescription(
+      /Ejemplo: Miraflores, San Isidro/,
+    );
+    expect(
+      screen.getByLabelText(/Características requeridas/),
+    ).toHaveAccessibleDescription(/Ejemplo: vitrina, estacionamiento/);
     fireEvent.change(screen.getByLabelText(/^Distritos/), {
       target: { value: "Miraflores, Barranco ," },
     });
@@ -307,21 +313,50 @@ describe("requerimientos", () => {
     const ranking = await screen.findByRole("list", {
       name: "Ranking de candidatos",
     });
-    const items = within(ranking).getAllByRole("listitem");
+    const items = within(ranking).getAllByRole("listitem", {
+      name: /^\d+\. Local/,
+    });
     expect(items).toHaveLength(2);
-    expect(items[0]).toHaveTextContent("#1 · LOC-001 · Local A");
-    expect(items[0]).toHaveTextContent("Puntaje reglas: 87.5 %");
-    expect(items[0]).toHaveTextContent("Probabilidad modelo: 73.1 %");
-    expect(screen.getByText(/versión 2/)).toBeInTheDocument();
+    expect(
+      within(items[0]).getByRole("heading", { name: "1. Local A" }),
+    ).toBeInTheDocument();
+    expect(items[0]).toHaveTextContent("LOC-001");
+    const meter = within(items[0]).getByRole("meter", {
+      name: "Probabilidad de que el cliente lo acepte",
+    });
+    expect(meter).toHaveAttribute("aria-valuenow", "73");
+    expect(items[0]).toHaveTextContent("73 %");
+    expect(items[0]).toHaveTextContent(
+      "Cumple con: Precio, Área, Distrito, Tipo, Disponibilidad",
+    );
+    expect(items[0]).toHaveTextContent(
+      "Le falta: Características, Stock estratégico",
+    );
+    const fit = within(items[0]).getByRole("figure", {
+      name: "Cumplimiento por criterio",
+    });
+    expect(
+      within(fit).getByRole("img", { name: "Características: 50 %" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/según cómo respondieron los clientes/i),
+    ).toBeInTheDocument();
+    expect(
+      within(
+        screen.getByRole("figure", { name: "Cómo encajan los inmuebles" }),
+      ).getByLabelText("Leyenda"),
+    ).toHaveTextContent("Alta2 (100 %)");
 
-    const breakdown = within(items[0]).getByText("Ver desglose por criterio");
-    fireEvent.click(breakdown);
+    // Technical breakdown stays available, collapsed (course report).
+    fireEvent.click(within(items[0]).getByText("Ver detalle técnico"));
     expect(
       within(items[0]).getByRole("rowheader", { name: "Precio" }),
     ).toBeInTheDocument();
-    expect(items[0]).toHaveTextContent(
-      "Brechas: Características, Stock estratégico",
-    );
+    expect(items[0]).toHaveTextContent("Puntaje reglas: 87.5 %");
+    expect(items[0]).toHaveTextContent("Probabilidad modelo: 73.1 %");
+    expect(within(items[0]).getByText("0.250")).toBeInTheDocument();
+    expect(within(items[0]).getByText("0.400")).toBeInTheDocument();
+    expect(screen.getByText(/versión 2/)).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Rechazar LOC-001" }));
     fireEvent.click(screen.getByRole("button", { name: "Confirmar rechazo" }));
@@ -341,12 +376,17 @@ describe("requerimientos", () => {
       }),
     );
     expect(
-      await within(items[0]).findByText("Rechazado", { selector: ".badge" }),
+      await within(items[0]).findByText("Rechazado", { selector: ".ws-pill" }),
     ).toBeInTheDocument();
     expect(items[0]).toHaveTextContent("Motivo: Sin salida de humos");
+    expect(
+      within(
+        screen.getByRole("figure", { name: "Decisiones tomadas" }),
+      ).getByLabelText("Leyenda"),
+    ).toHaveTextContent("Rechazado1 (50 %)");
   });
 
-  it("muestra la propuesta de Hill Climbing y la ruta BFS vs A*", async () => {
+  it("arma la mejor propuesta y planifica las visitas, con el detalle técnico de Hill Climbing y BFS vs A*", async () => {
     stored = [first, second];
     renderAt("/requerimientos/r-1");
     await screen.findByRole("list", { name: "Ranking de candidatos" });
@@ -361,12 +401,24 @@ describe("requerimientos", () => {
       screen.getByRole("button", { name: "Optimizar propuesta" }),
     );
     const proposal = screen
-      .getByRole("heading", { name: "Armar propuesta (Hill Climbing)" })
+      .getByRole("heading", { name: "Armar la mejor propuesta" })
       .closest("section")!;
-    expect(await within(proposal).findByText("1.725")).toBeInTheDocument();
-    expect(within(proposal).getByText("0.900")).toBeInTheDocument();
-    expect(within(proposal).getByText("4")).toBeInTheDocument();
+    expect(await within(proposal).findByRole("status")).toHaveTextContent(
+      "La propuesta mejoró de 60 a 95 puntos de calidad.",
+    );
+    expect(proposal).toHaveTextContent("Renta total: S/ 17,000");
+    expect(proposal).toHaveTextContent("Dentro del presupuesto");
+    expect(
+      within(proposal).getByRole("figure", {
+        name: "Cómo mejoró la propuesta",
+      }),
+    ).toHaveTextContent("De 60 pts a 95 pts");
     expect(within(proposal).getByText(/LOC-002 · Local B/)).toBeInTheDocument();
+    fireEvent.click(within(proposal).getByText("Ver detalle técnico"));
+    expect(proposal).toHaveTextContent("Hill Climbing");
+    expect(within(proposal).getByText("0.950")).toBeInTheDocument();
+    expect(within(proposal).getByText("0.600")).toBeInTheDocument();
+    expect(within(proposal).getByText("4")).toBeInTheDocument();
     expect(proposalBody).toEqual({
       size: 2,
       total_budget: 18000,
@@ -375,15 +427,15 @@ describe("requerimientos", () => {
     });
 
     const routeSection = screen
-      .getByRole("heading", { name: "Ruta de visitas (BFS vs A*)" })
+      .getByRole("heading", { name: "Planificar visitas" })
       .closest("section")!;
     fireEvent.click(within(routeSection).getByLabelText(/LOC-001/));
     fireEvent.click(within(routeSection).getByLabelText(/LOC-002/));
     expect(
-      within(routeSection).getByLabelText("Latitud de partida"),
+      within(routeSection).getByLabelText("Latitud del punto de partida"),
     ).toHaveValue(-12.0464);
     fireEvent.change(
-      within(routeSection).getByLabelText("Longitud de partida"),
+      within(routeSection).getByLabelText("Longitud del punto de partida"),
       {
         target: { value: "-77.03" },
       },
@@ -392,9 +444,22 @@ describe("requerimientos", () => {
       within(routeSection).getByRole("button", { name: "Calcular ruta" }),
     );
 
-    const bfs = await within(routeSection).findByRole("heading", {
-      name: "BFS",
+    const order = await within(routeSection).findByRole("list", {
+      name: "Orden de visitas",
     });
+    const stops = within(order).getAllByRole("listitem");
+    expect(stops[0]).toHaveTextContent("Punto de partida");
+    expect(stops[1]).toHaveTextContent("Local B");
+    expect(stops[2]).toHaveTextContent("Local A");
+    expect(routeSection).toHaveTextContent("Recorrido total: 7.3 km");
+    expect(
+      within(routeSection).getByRole("img", {
+        name: "1. Hasta Local B: 3.5 km",
+      }),
+    ).toBeInTheDocument();
+
+    fireEvent.click(within(routeSection).getByText("Ver detalle técnico"));
+    const bfs = within(routeSection).getByRole("heading", { name: "BFS" });
     const astar = within(routeSection).getByRole("heading", { name: "A*" });
     expect(bfs.closest("article")).toHaveTextContent("40");
     expect(astar.closest("article")).toHaveTextContent("10");
