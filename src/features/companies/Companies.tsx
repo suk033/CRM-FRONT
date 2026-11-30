@@ -12,6 +12,7 @@ import {
   type CompanyDetail,
   type SafeError,
 } from "./companyApi";
+import { formatLongDate } from "./dates";
 
 type CompanyCreate = components["schemas"]["CompanyCreate"];
 type CompanyResponse = components["schemas"]["CompanyResponse"];
@@ -201,8 +202,8 @@ export function GuidedCompanyView({
         <p className="eyebrow">EMPRESAS</p>
         <h1>Nueva empresa y contacto</h1>
         <p>
-          Empresa confirmada por la consulta. Puedes agregar un contacto o ir a
-          la ficha.
+          La empresa quedó registrada. Ahora puedes agregar a la persona de
+          contacto o ir directamente a su ficha.
         </p>
         <ol className="new-company-steps" aria-label="Pasos del registro">
           <li>
@@ -223,12 +224,9 @@ export function GuidedCompanyView({
             ["Razón social", company.legal_name],
             ["Nombre comercial", company.trade_name],
             ["Identificación fiscal / RUC", company.tax_id],
-            ["ID", company.id],
             [
-              "Alta",
-              company.created_at
-                ? new Date(company.created_at).toLocaleString("es-MX")
-                : null,
+              "Registrada el",
+              company.created_at ? formatLongDate(company.created_at) : null,
             ],
           ].map(([label, value]) =>
             value ? (

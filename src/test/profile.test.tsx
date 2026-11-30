@@ -193,11 +193,28 @@ describe("Perfil", () => {
     const luis = within(table).getByRole("row", { name: /luis@supra.test/ });
     expect(luis).toHaveTextContent("4");
     expect(
-      within(luis).getByRole("img", { name: "Aceptación: 75 %" }),
+      within(luis).getByRole("img", { name: "Locales aceptados: 75 %" }),
     ).toBeInTheDocument();
     expect(
-      within(luis).getByRole("img", { name: "Cumplimiento: 75 %" }),
+      within(luis).getByRole("img", { name: "Tareas al día: 75 %" }),
     ).toBeInTheDocument();
+    expect(luis).toHaveTextContent("Hoy");
+    expect(
+      within(screen.getByRole("figure", { name: "Tareas al día" })).getByRole(
+        "img",
+        { name: "luis@supra.test: 75 %" },
+      ),
+    ).toBeInTheDocument();
+    const accepted = screen.getByRole("figure", {
+      name: "Locales aceptados por el cliente",
+    });
+    expect(
+      within(accepted).getByRole("img", { name: "luis@supra.test: 75 %" }),
+    ).toBeInTheDocument();
+    expect(accepted).toHaveTextContent("3 de 4");
+    expect(
+      within(accepted).queryByRole("img", { name: /maria@supra.test/ }),
+    ).not.toBeInTheDocument();
     const maria = within(table).getByRole("row", { name: /maria@supra.test/ });
     expect(maria).toHaveClass("is-overdue");
     expect(maria).toHaveTextContent("Inactivo");
@@ -216,7 +233,7 @@ describe("Perfil", () => {
     expect(
       screen.queryByText("Actividades del equipo"),
     ).not.toBeInTheDocument();
-    expect(screen.queryByText("Modelo ML")).not.toBeInTheDocument();
+    expect(screen.queryByText("Recomendaciones")).not.toBeInTheDocument();
     await waitFor(() =>
       expect(
         within(summary).getByText("Empresas").nextSibling,
@@ -228,18 +245,32 @@ describe("Perfil", () => {
     expect(value("Requerimientos abiertos")).toBe("3");
     expect(value("Vencidas")).toBe("1");
     await waitFor(() => expect(value("Completadas (30 días)")).toBe("1"));
+    expect(
+      within(
+        await screen.findByRole("figure", { name: "Tus tareas" }),
+      ).getByRole("list", { name: "Leyenda" }),
+    ).toHaveTextContent("Al día1 (33 %)Vencidas1 (33 %)Completadas1 (33 %)");
+    expect(
+      within(
+        screen.getByRole("figure", {
+          name: "Requerimientos abiertos por empresa",
+        }),
+      ).getByRole("img", { name: "Empresa 0: 2 abiertos" }),
+    ).toBeInTheDocument();
     expect(screen.queryByRole("table")).not.toBeInTheDocument();
     expect(reportRequests).toBe(0);
   });
 
-  it("?seccion=modelo abre la pestaña del modelo", async () => {
+  it("?seccion=modelo abre la pestaña de recomendaciones", async () => {
     renderProfile("/perfil?seccion=modelo");
     expect(
-      await screen.findByRole("tab", { name: "Modelo ML" }),
+      await screen.findByRole("tab", { name: "Recomendaciones" }),
     ).toHaveAttribute("aria-selected", "true");
-    expect(await screen.findByLabelText("Estado del modelo")).toHaveTextContent(
-      "Solo reglas",
+    const status = await screen.findByLabelText(
+      "Estado de las recomendaciones",
     );
+    expect(status).toHaveTextContent("Solo reglas fijas");
+    expect(status).toHaveTextContent("Todavía falta historial");
     expect(
       await screen.findByText("Todavía no hay versiones entrenadas."),
     ).toBeInTheDocument();
@@ -248,10 +279,14 @@ describe("Perfil", () => {
 
   it("cambiar de pestaña actualiza ?seccion", async () => {
     renderProfile();
-    fireEvent.click(await screen.findByRole("tab", { name: "Modelo ML" }));
+    fireEvent.click(
+      await screen.findByRole("tab", { name: "Recomendaciones" }),
+    );
     expect(window.location.search).toBe("?seccion=modelo");
     expect(
-      await screen.findByRole("heading", { name: "¿Qué hace el modelo?" }),
+      await screen.findByRole("heading", {
+        name: "¿Cómo elige el sistema qué locales recomendar?",
+      }),
     ).toBeInTheDocument();
   });
 

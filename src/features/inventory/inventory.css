@@ -33,3 +33,11 @@
   font-size: 0.875rem;
   margin: 0 0 0.5rem;
 }
+.inventory-hint {
+  margin: 0.75rem 0 0;
+}
+.property-explainer {
+  color: var(--color-muted);
+  font-size: 0.875rem;
+  margin: 0 0 1rem;
+}

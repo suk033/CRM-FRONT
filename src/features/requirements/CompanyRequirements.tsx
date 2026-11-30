@@ -16,6 +16,7 @@ import {
   type PropertyType,
   type RequirementStatus,
 } from "../inventory/labels";
+import "./requirements.css";
 
 type RequirementCreate = components["schemas"]["RequirementCreate"];
 export type Requirement = components["schemas"]["RequirementResponse"];
@@ -162,7 +163,13 @@ export function RequirementCreateForm({ companyId }: { companyId: string }) {
     create.mutate(body);
   }
 
-  const field = (id: string, label: string, name: string, type = "text") => (
+  const field = (
+    id: string,
+    label: string,
+    name: string,
+    type = "text",
+    hint?: string,
+  ) => (
     <div className="field-group">
       <label className="form-field" htmlFor={id}>
         {label}
@@ -173,7 +180,13 @@ export function RequirementCreateForm({ companyId }: { companyId: string }) {
         type={type}
         min={type === "number" ? 0 : undefined}
         disabled={create.isPending}
+        aria-describedby={hint ? `${id}-hint` : undefined}
       />
+      {hint && (
+        <p id={`${id}-hint`} className="requirement-hint">
+          {hint}
+        </p>
+      )}
     </div>
   );
 
@@ -211,6 +224,8 @@ export function RequirementCreateForm({ companyId }: { companyId: string }) {
         "requirement-districts",
         "Distritos (separados por coma)",
         "districts",
+        "text",
+        "Ejemplo: Miraflores, San Isidro. Déjalo vacío si cualquier distrito sirve.",
       )}
       {field(
         "requirement-min-area",
@@ -234,6 +249,8 @@ export function RequirementCreateForm({ companyId }: { companyId: string }) {
         "requirement-features",
         "Características requeridas (separadas por coma)",
         "required_features",
+        "text",
+        "Ejemplo: vitrina, estacionamiento, esquina. Déjalo vacío si no hay requisitos especiales.",
       )}
       <button
         className="primary-action"

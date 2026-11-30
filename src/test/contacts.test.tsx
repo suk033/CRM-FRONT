@@ -170,6 +170,9 @@ it.each(["phone", "email"])(
     submit();
     expect(await screen.findByRole("status")).toHaveTextContent(/guardado/i);
     expect(await screen.findByText("Ana López")).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Contacto guardado. Lista de contactos actualizada.",
+    );
     expect(screen.getByText(contact.email)).toBeInTheDocument();
     expect(screen.getByText(contact.phone)).toBeInTheDocument();
     expect(screen.getByText("Compras")).toBeInTheDocument();

@@ -13,10 +13,28 @@ import {
   type PropertyType,
 } from "./labels";
 import { PropertyImport } from "./PropertyImport";
-import { PageHeader, Panel } from "../../components/ui";
+import "./inventory.css";
+import {
+  PageHeader,
+  Panel,
+  Pill,
+  StatTile,
+  type Tone,
+} from "../../components/ui";
 import { Select } from "../../components/Select";
 
 const pageSize = 10;
+
+const statusTones: Record<PropertyStatus, Tone> = {
+  available: "success",
+  reserved: "warning",
+  rented: "neutral",
+};
+
+const average = (values: number[]) =>
+  values.length > 0
+    ? values.reduce((sum, value) => sum + value, 0) / values.length
+    : 0;
 
 type Filters = {
   q?: string;
@@ -132,9 +150,43 @@ export function PropertiesPage() {
             Filtrar
           </button>
         </form>
+        <p className="ws-muted inventory-hint">
+          <strong>Stock estratégico:</strong> inmuebles que SuPra prioriza
+          ofrecer primero porque conviene colocarlos pronto.
+        </p>
       </Panel>
 
       <PropertyImport />
+
+      {properties.data && properties.data.items.length > 0 && (
+        <div className="ws-stats" aria-label="Resumen de la búsqueda">
+          <StatTile label="Inmuebles encontrados" value={total} tone="info" />
+          <StatTile
+            label="Renta mensual promedio"
+            value={formatMoney(
+              average(properties.data.items.map((item) => item.monthly_rent)),
+              properties.data.items[0].currency,
+            )}
+            hint="De los inmuebles de esta página"
+          />
+          <StatTile
+            label="Área promedio"
+            value={formatArea(
+              average(properties.data.items.map((item) => item.area_m2)),
+            )}
+            hint="De los inmuebles de esta página"
+          />
+          <StatTile
+            label="Stock estratégico"
+            value={
+              properties.data.items.filter((item) => item.is_strategic_stock)
+                .length
+            }
+            hint="En esta página"
+            tone="warning"
+          />
+        </div>
+      )}
 
       <section
         className="ws-panel"
@@ -195,14 +247,12 @@ export function PropertiesPage() {
                         {formatMoney(property.monthly_rent, property.currency)}
                       </td>
                       <td>
-                        <span className="ws-badges">
-                          <span className={`badge badge-${property.status}`}>
+                        <span className="property-chips">
+                          <Pill tone={statusTones[property.status]}>
                             {propertyStatusLabels[property.status]}
-                          </span>
+                          </Pill>
                           {property.is_strategic_stock && (
-                            <span className="badge badge-strategic">
-                              Stock estratégico
-                            </span>
+                            <Pill tone="warning">Stock estratégico</Pill>
                           )}
                         </span>
                       </td>

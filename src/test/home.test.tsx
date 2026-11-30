@@ -152,7 +152,7 @@ const server = setupServer(
           decisions_accepted: 3,
           decisions_rejected: 1,
           acceptance_rate: 0.75,
-          last_activity_at: null,
+          last_activity_at: at(7, 9),
         },
       ],
     }),
@@ -339,6 +339,56 @@ describe("Inicio", () => {
   });
 });
 
+describe("Inicio en gráficos (asesor)", () => {
+  it("resume el día en una frase", async () => {
+    renderHome();
+    const day = await screen.findByRole("region", { name: "Tu día" });
+    await waitFor(() =>
+      expect(day).toHaveTextContent(
+        "Tienes 1 actividad vencida y 1 para hoy. En los próximos 7 días tienes 1 más.",
+      ),
+    );
+  });
+
+  it("muestra los pendientes repartidos, las completadas por semana y los tipos", async () => {
+    renderHome();
+    const share = await screen.findByRole("figure", { name: "Tus pendientes" });
+    await waitFor(() =>
+      expect(
+        within(within(share).getByRole("list", { name: "Leyenda" }))
+          .getAllByRole("listitem")
+          .map((item) => item.textContent),
+      ).toEqual(["Vencidas1 (25 %)", "Para hoy1 (25 %)", "Próximas2 (50 %)"]),
+    );
+
+    const weekly = await screen.findByRole("figure", {
+      name: "Actividades completadas por semana",
+    });
+    await waitFor(() =>
+      expect(weekly).toHaveTextContent(
+        "Completaste 1 en las últimas 8 semanas.",
+      ),
+    );
+    const rows = within(
+      within(weekly).getByRole("table", {
+        name: "Actividades completadas por semana",
+      }),
+    ).getAllByRole("row");
+    expect(rows).toHaveLength(8);
+    expect(rows.map((row) => row.textContent).slice(-2)).toEqual([
+      "Sem. 2 mar1",
+      "Sem. 9 mar0",
+    ]);
+
+    const kinds = screen.getByRole("figure", {
+      name: "Tus pendientes por tipo",
+    });
+    expect(
+      within(kinds).getByRole("img", { name: "Reunión: 4 actividades" }),
+    ).toBeInTheDocument();
+  });
+});
+
 describe("agenda", () => {
   it("muestra la semana con las actividades del día y navega entre semanas", async () => {
     renderHome();
@@ -372,20 +422,58 @@ describe("rendimiento de SuPra (administrador)", () => {
         within(tiles).getByText("Actividades completadas").nextSibling,
       ).toHaveTextContent("6"),
     );
-    expect(
-      within(tiles).getByText("Aceptación de candidatos").nextSibling,
-    ).toHaveTextContent("75 %");
-    const chart = screen.getByRole("list", {
-      name: "Actividades completadas y pendientes por asesor",
+    const accepted = within(tiles).getByText("Locales aceptados por clientes");
+    expect(accepted.nextSibling).toHaveTextContent("75 %");
+    expect(accepted.parentElement).toHaveTextContent(
+      "3 de 4 propuestas decididas",
+    );
+    const chart = screen.getByRole("figure", {
+      name: "Actividades completadas por colaborador",
     });
     expect(
-      within(chart).getByRole("listitem", {
-        name: "luis.rojas@supra.test: 6 completadas, 2 pendientes, 1 vencidas",
-      }),
+      within(chart).getByRole("img", { name: "luis.rojas: 6 completadas" }),
     ).toBeInTheDocument();
-    expect(screen.getByText("1 vencidas")).toBeInTheDocument();
+    expect(chart).toHaveTextContent("2 pendientes · 1 vencida");
+    expect(
+      within(screen.getByRole("region", { name: "Colaboradores" })).getByText(
+        "1 vencida",
+      ),
+    ).toBeInTheDocument();
     expect(
       screen.getByRole("region", { name: "Agenda del equipo" }),
     ).toBeInTheDocument();
+  });
+
+  it("explica en palabras simples el avance de cada colaborador", async () => {
+    currentUser = { ...advisor, email: "ana@supra.test", role: "admin" };
+    renderHome();
+    const done = await screen.findByRole("figure", {
+      name: "Tareas terminadas por colaborador",
+    });
+    expect(
+      within(done).getByRole("img", { name: "luis.rojas: 6 de 8 (75 %)" }),
+    ).toBeInTheDocument();
+    expect(done).toHaveTextContent(/qué parte ya completó/);
+
+    const status = screen.getByRole("figure", {
+      name: "Estado de las tareas del equipo",
+    });
+    expect(
+      within(within(status).getByRole("list", { name: "Leyenda" }))
+        .getAllByRole("listitem")
+        .map((item) => item.textContent),
+    ).toEqual([
+      "Completadas (30 días)6 (75 %)",
+      "Pendientes a tiempo1 (13 %)",
+      "Vencidas1 (13 %)",
+    ]);
+
+    const people = screen.getByRole("region", { name: "Colaboradores" });
+    expect(people).toHaveTextContent("Tareas terminadas: 75 %");
+    expect(people).toHaveTextContent(
+      "Locales aceptados por el cliente: 3 de 4",
+    );
+    expect(people).toHaveTextContent("Última actividad: hace 3 días");
+    expect(people).not.toHaveTextContent(/Cumplimiento|Aceptación/);
   });
 });

@@ -8,7 +8,15 @@ import {
 } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 import { App, queryClient } from "../App";
 import { getAccessToken, setAccessToken } from "../api/client";
 
@@ -492,6 +500,53 @@ describe("empresas", () => {
       "href",
       "/empresas/nueva",
     );
+  });
+
+  it("resume la cartera con gráficos y fechas en palabras", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2025-02-01T15:00:00Z"));
+    try {
+      renderAuthenticated("/empresas");
+      const health = await screen.findByRole("figure", {
+        name: "Estado de la cartera",
+      });
+      const legend = within(health).getByRole("list", { name: "Leyenda" });
+      expect(legend).toHaveTextContent(/Al día\s*0 \(0 %\)/);
+      expect(legend).toHaveTextContent(/Con tareas vencidas\s*1 \(33 %\)/);
+      expect(legend).toHaveTextContent(
+        /Sin seguimiento programado\s*1 \(33 %\)/,
+      );
+      expect(legend).toHaveTextContent(/Inactivas\s*1 \(33 %\)/);
+
+      const advisors = screen.getByRole("figure", {
+        name: "Empresas por asesor",
+      });
+      expect(
+        within(advisors).getByRole("img", {
+          name: "ana@supra.test: 1 empresa",
+        }),
+      ).toBeInTheDocument();
+      expect(
+        within(advisors).getByRole("img", { name: "Sin asignar: 2 empresas" }),
+      ).toBeInTheDocument();
+
+      const table = screen.getByRole("table", { name: "Empresas" });
+      expect(
+        within(table).getByRole("columnheader", {
+          name: "Requerimientos abiertos",
+        }),
+      ).toBeInTheDocument();
+      expect(
+        within(table).getByRole("columnheader", {
+          name: "Actividades pendientes",
+        }),
+      ).toBeInTheDocument();
+      const supra = within(table).getAllByRole("row")[1];
+      expect(supra).toHaveTextContent("en 2 días");
+      expect(supra).toHaveTextContent("hace 2 días");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("muestra errores seguros para duplicados, validación y empresa no encontrada", async () => {

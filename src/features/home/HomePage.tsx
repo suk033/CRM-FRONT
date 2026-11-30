@@ -2,9 +2,12 @@ import { Link } from "react-router-dom";
 import {
   ActivityForm,
   ActivityList,
+  activityKindLabels,
   formatDue,
   useActivities,
+  type Activity,
 } from "../activities/activities";
+import { ColumnChart, MeterList, SegmentedBar } from "../../components/charts";
 import {
   EmptyState,
   PageHeader,
@@ -14,7 +17,11 @@ import {
 } from "../../components/ui";
 import {
   companyName,
+  completedPerWeek,
+  countBy,
+  daySummary,
   groupPending,
+  plural,
   recentlyCompleted,
   roleLabel,
   useCompaniesOverview,
@@ -29,6 +36,54 @@ function needsAttention(company: CompanyOverview) {
   return (
     company.overdue_activities > 0 ||
     (company.status === "active" && company.next_activity_at === null)
+  );
+}
+
+/** Advisor-only charts: how pending work splits, the weekly pace and the kinds of work. */
+function AdvisorCharts({
+  groups,
+  pending,
+  done,
+}: {
+  groups: ReturnType<typeof groupPending>;
+  pending: Activity[];
+  /** Undefined while completed activities are still loading. */
+  done: Activity[] | undefined;
+}) {
+  const weekly = completedPerWeek(done ?? []);
+  const weeklyTotal = weekly.reduce((sum, point) => sum + point.value, 0);
+  const kinds = countBy(
+    pending.filter((activity) => activity.status === "pending"),
+    (activity) => activityKindLabels[activity.kind],
+  );
+  return (
+    <div className="chart-grid home-charts">
+      <SegmentedBar
+        title="Tus pendientes"
+        description="Cómo se reparte el trabajo que te falta hacer."
+        parts={[
+          { label: "Vencidas", value: groups.overdue.length, slot: 2 },
+          { label: "Para hoy", value: groups.today.length, slot: 4 },
+          { label: "Próximas", value: groups.upcoming.length, slot: 1 },
+        ]}
+      />
+      {done && (
+        <ColumnChart
+          title="Actividades completadas por semana"
+          description={`Completaste ${weeklyTotal} en las últimas ${weekly.length} semanas.`}
+          points={weekly}
+          slot={3}
+        />
+      )}
+      <MeterList
+        title="Tus pendientes por tipo"
+        description="Qué clase de actividades tienes por delante."
+        items={kinds.map((kind) => ({
+          ...kind,
+          display: plural(kind.value, "actividad", "actividades"),
+        }))}
+      />
+    </div>
   );
 }
 
@@ -105,6 +160,19 @@ export function HomePage({ user }: { user?: CurrentUser }) {
             value={count(openRequirements, overview.isSuccess)}
           />
         </div>
+      )}
+
+      {!isAdmin && pending.isSuccess && (
+        <>
+          <section className="home-day" aria-label="Tu día">
+            <strong>Tu día:</strong> {daySummary(groups)}
+          </section>
+          <AdvisorCharts
+            groups={groups}
+            pending={pending.data.items}
+            done={done.data?.items}
+          />
+        </>
       )}
 
       <Agenda
