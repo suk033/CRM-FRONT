@@ -42,7 +42,8 @@ jobs:
       github.ref == 'refs/heads/main' &&
       (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    # Covers up to 15 minutes waiting for the other repository's deploy (server lock) plus this deploy.
+    timeout-minutes: 35
     environment: production
     concurrency:
       group: deploy-production
