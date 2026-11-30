@@ -28,3 +28,7 @@ La instantánea de OpenAPI se encuentra en `src/api/openapi.json` y su esquema T
 ## Contenedor
 
 Construí la imagen con `docker build -t supra-crm-front .` y ejecutala con `docker run --rm -p 8080:80 supra-crm-front`. Nginx sirve la compilación de Vite y utiliza `index.html` como fallback para las rutas de la SPA.
+
+## Despliegue (CI/CD)
+
+Producción se sirve en `https://crmsupra.cherryconsulting.com.pe`, en el mismo dominio que la API. El workflow `Test` verifica cada push y pull request; en `main`, con el CI en verde y la variable `DEPLOY_ENABLED` en `true`, el servidor compila ese commit con `VITE_API_BASE_URL` vacío (las llamadas van a `/api/v1/...` del mismo dominio) y publica el build sin cortar el servicio. La instalación del servidor y los secrets de GitHub están en `deploy/linux/README.md` del repositorio CRM-BACKEND.
