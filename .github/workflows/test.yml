@@ -1,8 +1,14 @@
+# CI on every push and pull request; CD to the Linux VPS on pushes to main once CI is green.
+# CD stays off until the repository variable DEPLOY_ENABLED is "true" (see CRM-BACKEND deploy/linux/README.md).
 name: Test
 
 on:
   push:
   pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   verify:
@@ -21,3 +27,47 @@ jobs:
       - run: pnpm test
       - run: pnpm build
       - run: pnpm openapi:check
+      - name: Production build (same origin, as the VPS builds it)
+        env:
+          VITE_API_BASE_URL: ""
+        run: |
+          pnpm build
+          # Caddy serves the API under /api on the same domain: the bundle must not call localhost.
+          if grep -rl "localhost:8000" dist/; then echo "::error::the production build references localhost:8000"; exit 1; fi
+
+  deploy:
+    needs: verify
+    if: >-
+      vars.DEPLOY_ENABLED == 'true' &&
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    # Covers up to 15 minutes waiting for the other repository's deploy (server lock) plus this deploy.
+    timeout-minutes: 35
+    environment: production
+    concurrency:
+      group: deploy-production
+      cancel-in-progress: false
+    steps:
+      - name: Deploy this commit to the VPS
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          VPS_KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          for v in VPS_HOST VPS_USER VPS_SSH_KEY VPS_KNOWN_HOSTS; do
+            if [ -z "${!v}" ]; then echo "::error::secret $v is not set"; exit 1; fi
+          done
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$VPS_SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          # Pinned host key: never trust whatever key answers (no ssh-keyscan here).
+          printf '%s\n' "$VPS_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          # The server pins this key to "supra-deploy web", which only accepts a commit SHA on origin/main.
+          ssh -i ~/.ssh/deploy_key -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
+              -o ServerAliveInterval=30 "$VPS_USER@$VPS_HOST" "${{ github.sha }}"
+      - name: Remove the SSH key
+        if: always()
+        run: rm -f ~/.ssh/deploy_key
